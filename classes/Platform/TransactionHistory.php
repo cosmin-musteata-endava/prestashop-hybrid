@@ -26,6 +26,16 @@ class TransactionHistory
 {
     public const TABLE_NAME = 'globalpayments_transaction_history';
 
+    private const PAYMENT_ACTION_IDS = [
+        'charge' => 0,
+        'authorize' => 1,
+        'refund/reverse' => 2,
+        'capture' => 3,
+        'initiate payment' => 4,
+        'decline/cancel' => 5,
+        'customer cancel' => 6,
+    ];
+
     /**
      * @var string
      */
@@ -166,15 +176,15 @@ class TransactionHistory
      */
     public function mapPaymentAction($paymentAction)
     {
-        foreach ($this->getPaymentActions() as $key => $value) {
-            if ($paymentAction === $value['action']) {
-                $value['id'] = $key;
-
-                return $value;
-            }
+        if (!isset(self::PAYMENT_ACTION_IDS[$paymentAction])) {
+            return null;
         }
 
-        return null;
+        $actionId = self::PAYMENT_ACTION_IDS[$paymentAction];
+        $action = $this->getPaymentActions()[$actionId];
+        $action['id'] = $actionId;
+
+        return $action;
     }
 
     public function installTable()
@@ -225,13 +235,15 @@ class TransactionHistory
      * @param string $result
      * @param int $success
      *
+     * @return bool Whether the history row was persisted.
+     *
      * @throws \PrestaShopDatabaseException
      */
     public function saveResult($orderId, $action, $amount, $currency, $transactionId, $success, $result = '1')
     {
         $actionId = $this->mapPaymentAction($action)['id'] ?? 1;
 
-        \Db::getInstance()->insert(self::TABLE_NAME, [
+        return (bool) \Db::getInstance()->insert(self::TABLE_NAME, [
             'id_order' => (int) $orderId,
             'action' => pSQL($actionId),
             'amount' => pSQL($amount),
@@ -241,5 +253,84 @@ class TransactionHistory
             'success' => (int) $success,
             'date_add' => date('Y-m-d H:i:s'),
         ]);
+    }
+
+    /**
+     * Add a terminal transaction history row only when the same canonical outcome
+     * has not already been recorded for this order and transaction.
+     *
+     * @param int    $orderId
+     * @param string $outcome
+     * @param string $action
+     * @param float  $amount
+     * @param string $currency
+     * @param string $transactionId
+     * @param int    $success
+     * @param string $result
+     *
+     * @return bool Whether the history row exists or was persisted.
+     */
+    public function saveTerminalResultIfMissing(
+        $orderId,
+        $outcome,
+        $action,
+        $amount,
+        $currency,
+        $transactionId,
+        $success,
+        $result = '1'
+    ) {
+        $outcome = strtoupper((string) $outcome);
+        if ($outcome === 'PAID') {
+            $matchingActions = ['charge'];
+            $matchingSuccess = 1;
+            $legacyResultPatterns = [
+                'Payment Captured via redirect',
+                'Status Update: CAPTURED',
+                'Status Update: COMPLETED',
+            ];
+        } elseif ($outcome === 'CANCELLED') {
+            $matchingActions = ['decline/cancel', 'customer cancel'];
+            $matchingSuccess = 0;
+            $legacyResultPatterns = [
+                'Payment Declined',
+                'Status Update: DECLINED',
+                'Status Update: FAILED',
+                'Status Update: CANCELLED',
+            ];
+        } else {
+            throw new \InvalidArgumentException('Unsupported terminal transaction outcome: ' . $outcome);
+        }
+
+        $actionIds = [];
+        foreach ($matchingActions as $matchingAction) {
+            $actionIds[] = (int) ($this->mapPaymentAction($matchingAction)['id'] ?? 1);
+        }
+
+        $legacyResultConditions = [];
+        foreach ($legacyResultPatterns as $pattern) {
+            $legacyResultConditions[] = '`result` LIKE \'%' . pSQL($pattern) . '%\'';
+        }
+
+        $matches = \Db::getInstance()->ExecuteS(
+            'SELECT `id_globalpayments_transaction_history` FROM `' . $this->prefixedTableName . '`'
+            . ' WHERE `id_order` = ' . (int) $orderId
+            . ' AND `id_transaction` = \'' . pSQL((string) $transactionId) . '\''
+            . ' AND `success` = ' . $matchingSuccess
+            . ' AND (`action` IN (' . implode(',', $actionIds) . ')'
+            . ' OR (`action` = ' . self::PAYMENT_ACTION_IDS['authorize']
+            . ' AND (' . implode(' OR ', $legacyResultConditions) . ')))'
+            . ' LIMIT 1'
+        );
+
+        if ($matches === false) {
+            throw new \PrestaShopException('Unable to check existing terminal transaction history.');
+        }
+
+        if (!empty($matches)) {
+            return true;
+        }
+
+        return $this->saveResult($orderId, $action, $amount, $currency, $transactionId, $success, $result);
     }
 }

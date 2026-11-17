@@ -27,6 +27,7 @@ use GlobalPayments\PaymentGatewayProvider\PaymentMethods\DigitalWallets\{
     GooglePay
 };
 use GlobalPayments\PaymentGatewayProvider\Platform\{
+    ApmCallbackLog,
     OrderAdditionalInfo,
     OrderStateInstaller,
     Token,
@@ -87,6 +88,11 @@ class GlobalPayments extends PaymentModule
     private $orderAdditionalInfo;
 
     /**
+     * @var ApmCallbackLog
+     */
+    private $apmCallbackLog;
+
+    /**
      * @var OrderStateInstaller
      */
     private $orderStateInstaller;
@@ -112,7 +118,7 @@ class GlobalPayments extends PaymentModule
         $this->tab = 'payments_gateways';
         $this->author = 'GlobalPayments';
         $this->controllers = ['customerCards'];
-        $this->version = '2.5.1';
+        $this->version = '2.5.2';
         $this->need_instance = 0;
         $this->bootstrap = true;
         $this->ps_versions_compliancy = ['min' => '8.0.0', 'max' => _PS_VERSION_];
@@ -143,6 +149,7 @@ class GlobalPayments extends PaymentModule
         $this->addressHelper = new AddressHelper();
         $this->configForm = new ConfigForm($this);
         $this->orderAdditionalInfo = new OrderAdditionalInfo();
+        $this->apmCallbackLog = new ApmCallbackLog();
         $this->orderStateInstaller = new OrderStateInstaller();
         $this->transactionHistory = new TransactionHistory();
         $this->transactionManagement = new TransactionManagement($this);
@@ -190,6 +197,9 @@ class GlobalPayments extends PaymentModule
             return false;
         }
         if (!$this->orderAdditionalInfo->installTable()) {
+            return false;
+        }
+        if (!$this->apmCallbackLog->installTable()) {
             return false;
         }
 
