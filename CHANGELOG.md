@@ -3,7 +3,10 @@
 </a>
 
 # Changelog
-## Latest Version ## v2.5.2 (11/17/26)
+## Latest Version ## v2.6.0 (11/19/26)
+- GPAPI: Added Cashpresso (APM) support via HPP
+
+## v2.5.2 (11/17/26)
 - Various security updates
 
 ## v2.5.1 (11/05/26)

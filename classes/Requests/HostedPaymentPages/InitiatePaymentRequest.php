@@ -21,6 +21,8 @@ use GlobalPayments\Api\Entities\Customer;
 use GlobalPayments\Api\Entities\InstallmentData;
 use GlobalPayments\Api\Entities\InstallmentTerms;
 use GlobalPayments\Api\Entities\Enums\CaptureMode;
+use GlobalPayments\Api\Entities\Enums\CashpressoPaymentPlan;
+use GlobalPayments\Api\Entities\Enums\CashpressoShippingMethod;
 use GlobalPayments\Api\Entities\Enums\ChallengeRequestIndicator;
 use GlobalPayments\Api\Entities\Enums\Channel;
 use GlobalPayments\Api\Entities\Enums\ExemptStatus;
@@ -214,6 +216,23 @@ class InitiatePaymentRequest extends AbstractRequest
         $enabledAlternativePayments = $this->getAlternativePaymentMethods($billingCountryCode, $currency);
         if (!empty($enabledAlternativePayments)) {
             $hppPaymentMethods = array_merge($hppPaymentMethods, $enabledAlternativePayments);
+
+            // CASHPRESSO requires order.shipping_method in HPP payload.
+            if (in_array(HPPAllowedPaymentMethods::CASHPRESSO, $enabledAlternativePayments, true)) {
+                $hppBuilder->withCashpressoPaymentPlans([
+                    CashpressoPaymentPlan::PAY_30_DAYS,
+                    CashpressoPaymentPlan::PAY_IN_3_INSTALLMENTS,
+                ]);
+                $hppBuilder->withOrderShippingMethod(CashpressoShippingMethod::DELIVERY);
+                $cashpressoShippingDate = (new \DateTimeImmutable('tomorrow', new \DateTimeZone('UTC')))
+                    ->format('Y-m-d');
+                $hppBuilder->withOrderShippingDate($cashpressoShippingDate);
+
+                $cashpressoOrderItems = $this->buildCashpressoOrderItems($cartId, $currency);
+                if (!empty($cashpressoOrderItems)) {
+                    $hppBuilder->withOrderItems($cashpressoOrderItems);
+                }
+            }
         }
 
         // Determine capture mode based on payment action setting from admin config
@@ -291,6 +310,7 @@ class InitiatePaymentRequest extends AbstractRequest
         $billingAddr->postalCode = $billingAddress['postalCode'] ?? '';
         $billingAddr->countryCode = $billingAddress['countryCode'] ?? '';
         $billingAddr->country = $billingAddress['countryCode'] ?? '';
+
         $payer->billingAddress = $billingAddr;
 
         // Set shipping address
@@ -394,6 +414,10 @@ class InitiatePaymentRequest extends AbstractRequest
             $enabledAlternativePayments[] = HPPAllowedPaymentMethods::ERATY;
         }
 
+        if ($this->isCashpressoEligible($billingCountryCode)) {
+            $enabledAlternativePayments[] = HPPAllowedPaymentMethods::CASHPRESSO;
+        }
+
         return $enabledAlternativePayments;
     }
 
@@ -418,6 +442,21 @@ class InitiatePaymentRequest extends AbstractRequest
         $currencyCode = strtoupper($currency);
 
         return ($countryCode === 'PL' && $currencyCode === 'PLN');
+    }
+
+    protected function isCashpressoEligible(?string $billingCountryCode): bool
+    {
+        if (!\Configuration::get('globalpayments_ucp_hppEnableCashpresso')) {
+            return false;
+        }
+
+        if (empty($billingCountryCode)) {
+            return false;
+        }
+
+        $countryCode = strtoupper($billingCountryCode);
+
+        return ($countryCode === 'DE');
     }
 
     /**
@@ -502,6 +541,54 @@ class InitiatePaymentRequest extends AbstractRequest
         }
 
         return $refText;
+    }
+
+    /**
+     * Build Cashpresso order items from cart products.
+     *
+     * @param int|string|null $cartId
+     * @param string|null $currency
+     * @return array
+     */
+    private function buildCashpressoOrderItems($cartId, ?string $currency): array
+    {
+        if (empty($cartId) || empty($currency)) {
+            return [];
+        }
+
+        $cart = new \Cart((int) $cartId);
+        if (!\Validate::isLoadedObject($cart)) {
+            return [];
+        }
+
+        $products = $cart->getProducts();
+        if (empty($products) || !is_array($products)) {
+            return [];
+        }
+
+        $items = [];
+        // Cashpresso accepts at most 10 item lines in the request payload.
+        $cashpressoMaxItems = 10;
+        foreach (array_slice($products, 0, $cashpressoMaxItems) as $product) {
+            $label = trim((string) ($product['name'] ?? ''));
+            $productCode = trim((string) ($product['reference'] ?? ''));
+            $quantity = (int) ($product['cart_quantity'] ?? 1);
+
+            $netUnitPrice = (float) ($product['price'] ?? $product['price_wt'] ?? 0);
+            $unitTax = isset($product['price_wt'], $product['price'])
+                ? max(0, (float) $product['price_wt'] - (float) $product['price'])
+                : 0.0;
+
+            $items[] = [
+                'label' => $label !== '' ? $label : ('Product #' . (string) ($product['id_product'] ?? '')),
+                'product_code' => $productCode !== '' ? $productCode : ('PS-' . (string) ($product['id_product'] ?? '')),
+                'quantity' => (string) max(1, $quantity),
+                'unit_amount' => StringUtils::toNumeric($netUnitPrice, $currency),
+                'tax_amount' => StringUtils::toNumeric($unitTax, $currency),
+            ];
+        }
+
+        return $items;
     }
 
     /**

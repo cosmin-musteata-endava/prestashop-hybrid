@@ -200,6 +200,13 @@ class GpApiGateway extends AbstractGateway
     public $enableVisaInstallments;
 
     /**
+     * Enable Cashpresso for HPP
+     *
+     * @var bool
+     */
+    public $hppEnableCashpresso;
+
+    /**
      * GpApiGateway constructor.
      */
     public function __construct()
@@ -313,6 +320,7 @@ class GpApiGateway extends AbstractGateway
             strtoupper((string) $defaultCountry->iso_code) === 'PL'
             && strtoupper((string) $defaultCurrency->iso_code) === 'PLN'
         );
+        $isCashpressoEligible = (strtoupper((string) $defaultCountry->iso_code) === 'DE');
 
         $integrationType = \Configuration::get($this->id . '_integrationType');
         $isDropInUI = ($integrationType === IntegrationType::DROP_IN_UI);
@@ -599,6 +607,20 @@ class GpApiGateway extends AbstractGateway
                     'Modules.Globalpayments.Admin'
                 ),
                 'default' => '',
+            ];
+        }
+
+        // Conditionally add Cashpresso field (only for Germany)
+        if ($isCashpressoEligible) {
+            $fields[$this->id . '_hppEnableCashpresso'] = [
+                'title' => $this->translator->trans('HPP: Enable Cashpresso', [], 'Modules.Globalpayments.Admin'),
+                'type' => 'switch',
+                'description' => $this->translator->trans(
+                    'Enable Cashpresso as a payment option in the Hosted Payment Page',
+                    [],
+                    'Modules.Globalpayments.Admin'
+                ),
+                'default' => 0,
             ];
         }
 
