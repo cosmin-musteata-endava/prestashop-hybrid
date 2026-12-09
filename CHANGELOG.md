@@ -3,7 +3,13 @@
 </a>
 
 # Changelog
-## Latest Version ## v2.5.1 (11/05/26)
+## Latest Version ## v2.6.0 (11/19/26)
+- GPAPI: Added Cashpresso (APM) support via HPP
+
+## v2.5.2 (11/17/26)
+- Various security updates
+
+## v2.5.1 (11/05/26)
 - Added translations for German and Czech
 - Added AVS data to transactions
 - Fixed an issue where payment fields failed to load at Sandbox checkout because of a deprecated Global Payments JS library version.
