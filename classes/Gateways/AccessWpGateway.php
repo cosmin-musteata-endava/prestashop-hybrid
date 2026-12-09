@@ -19,6 +19,7 @@ use GlobalPayments\Api\Entities\Enums\Environment;
 use GlobalPayments\PaymentGatewayProvider\Platform\Helper\EncryptionHelper;
 use GlobalPayments\PaymentGatewayProvider\Requests\IntegrationType;
 use GlobalPayments\PaymentGatewayProvider\Requests\TransactionType;
+use PrestaShop\PrestaShop\Core\Payment\PaymentOption;
 
 if (!defined('_PS_VERSION_')) {
     exit;
@@ -27,7 +28,7 @@ if (!defined('_PS_VERSION_')) {
 /**
  * Worldpay Access gateway.
  *
- * Only the Back Office configuration tab is implemented for now. Worldpay terminology is used in the UI:
+ * Payment processing is not implemented. Worldpay terminology is used in the UI:
  * "Try" is the sandbox environment, "Username" is the App ID and "Password" is the App Key.
  */
 class AccessWpGateway extends AbstractGateway
@@ -400,13 +401,27 @@ class AccessWpGateway extends AbstractGateway
     }
 
     /**
-     * Payment processing is not implemented yet, so nothing is displayed at checkout.
-     *
      * {@inheritdoc}
      */
     public function getPaymentOptions($module, $params, $isCheckout)
     {
-        return [];
+        if (!$this->enabled) {
+            return [];
+        }
+
+        $message = $this->translator->trans(
+            'Preview only: Worldpay Access payments are not available.',
+            [],
+            'Modules.Globalpayments.Shop'
+        );
+        $option = new PaymentOption();
+        $option
+            ->setModuleName($this->id)
+            ->setCallToActionText($this->title)
+            ->setAdditionalInformation(htmlspecialchars($message, ENT_QUOTES, 'UTF-8'))
+            ->setAction($module->getContext()->link->getModuleLink($module->name, 'accesswppreview', [], true));
+
+        return [$option];
     }
 
     /**
