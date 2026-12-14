@@ -5,6 +5,7 @@ use GlobalPayments\Api\Entities\Exceptions\ApiException;
 use GlobalPayments\Api\Entities\Exceptions\ArgumentException;
 use GlobalPayments\Api\Entities\Exceptions\BuilderException;
 use GlobalPayments\Api\Entities\WpAccess\AccessHPPResponse;
+use GlobalPayments\Api\Utils\GenerationUtils;
 use GlobalPayments\PaymentGatewayProvider\Gateways\AccessWpGateway;
 use GlobalPayments\PaymentGatewayProvider\Platform\AccessWp;
 use GlobalPayments\PaymentGatewayProvider\Platform\Helper\AccessWpCheckoutData;
@@ -324,12 +325,7 @@ class GlobalPaymentsAccessWpPreviewModuleFrontController extends ModuleFrontCont
      */
     private function createGuid(): string
     {
-        $bytes = random_bytes(16);
-        $bytes[6] = chr((ord($bytes[6]) & 0x0f) | 0x40);
-        $bytes[8] = chr((ord($bytes[8]) & 0x3f) | 0x80);
-        $hex = bin2hex($bytes);
-        return substr($hex, 0, 8) . '-' . substr($hex, 8, 4) . '-' . substr($hex, 12, 4)
-            . '-' . substr($hex, 16, 4) . '-' . substr($hex, 20);
+        return strtolower(GenerationUtils::getGuid());
     }
 
     /**
