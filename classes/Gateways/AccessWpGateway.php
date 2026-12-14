@@ -140,7 +140,7 @@ class AccessWpGateway extends AbstractGateway
     {
         return [
             'env' => $this->isProduction ? parent::ENVIRONMENT_PRODUCTION : parent::ENVIRONMENT_SANDBOX,
-            'canSaveCard' => false,
+            'canSaveCard' => (bool) $this->allowCardSaving,
         ];
     }
 
