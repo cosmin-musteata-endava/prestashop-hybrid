@@ -15,11 +15,12 @@
 
 namespace GlobalPayments\PaymentGatewayProvider\Gateways;
 
+use Configuration;
 use GlobalPayments\Api\Entities\Enums\Environment;
 use GlobalPayments\PaymentGatewayProvider\Platform\Helper\EncryptionHelper;
 use GlobalPayments\PaymentGatewayProvider\Requests\IntegrationType;
-use GlobalPayments\PaymentGatewayProvider\Requests\TransactionType;
 use PrestaShop\PrestaShop\Core\Payment\PaymentOption;
+use Tools;
 
 if (!defined('_PS_VERSION_')) {
     exit;
@@ -28,8 +29,7 @@ if (!defined('_PS_VERSION_')) {
 /**
  * Worldpay Access gateway.
  *
- * Payment processing is not implemented. Worldpay terminology is used in the UI:
- * "Try" is the sandbox environment, "Username" is the App ID and "Password" is the App Key.
+ * Worldpay terminology is used in the UI: "Try" is the sandbox environment.
  */
 class AccessWpGateway extends AbstractGateway
 {
@@ -125,20 +125,25 @@ class AccessWpGateway extends AbstractGateway
      */
     public $debug;
 
-    public function getFirstLineSupportEmail()
+    /**
+     * @var bool
+     */
+    public $enableThreeDSecure = true;
+
+    public function getFirstLineSupportEmail(): string
     {
         return 'api.integrations@globalpay.com';
     }
 
-    public function getFrontendGatewayOptions()
+    public function getFrontendGatewayOptions(): array
     {
         return [
             'env' => $this->isProduction ? parent::ENVIRONMENT_PRODUCTION : parent::ENVIRONMENT_SANDBOX,
-            'canSaveCard' => (bool) $this->allowCardSaving,
+            'canSaveCard' => false,
         ];
     }
 
-    public function getBackendGatewayOptions()
+    public function getBackendGatewayOptions(): array
     {
         return [
             'username' => $this->getCredentialSetting('username'),
@@ -146,6 +151,7 @@ class AccessWpGateway extends AbstractGateway
             'merchantEntity' => $this->merchantEntity,
             'merchantNarrative' => $this->merchantNarrative,
             'merchantDescription' => $this->merchantDescription,
+            'enableThreeDSecure' => $this->enableThreeDSecure,
             'integrationMethod' => $this->integrationType,
             'environment' => $this->isProduction ? Environment::PRODUCTION : Environment::TEST,
             'debug' => $this->debug,
@@ -158,7 +164,7 @@ class AccessWpGateway extends AbstractGateway
      * Unlike the other gateways, the form is fully defined here (no shared fields are appended),
      * and it is split into sections.
      */
-    public function initFormFields()
+    public function initFormFields(): void
     {
         $this->formFields = array_merge(
             $this->getSectionField(
@@ -182,7 +188,7 @@ class AccessWpGateway extends AbstractGateway
     /**
      * {@inheritdoc}
      */
-    public function configureMerchantSettings()
+    public function configureMerchantSettings(): void
     {
         foreach ($this->formFields as $key => $options) {
             $attributeKey = str_replace($this->id . '_', '', $key);
@@ -191,10 +197,12 @@ class AccessWpGateway extends AbstractGateway
                 continue;
             }
 
-            $value = \Configuration::get($key);
+            $value = Configuration::get($key);
 
             if ('switch' === $options['type']) {
-                $value = '1' === $value;
+                $value = false === $value && $attributeKey === 'enableThreeDSecure'
+                    ? true
+                    : '1' === $value;
             } elseif (!empty($options['encrypted'])) {
                 $value = EncryptionHelper::decrypt($value);
             }
@@ -214,7 +222,7 @@ class AccessWpGateway extends AbstractGateway
      *
      * {@inheritdoc}
      */
-    public function getGatewayFormFields()
+    public function getGatewayFormFields(): array
     {
         $credentialsDescription = $this->translator->trans(
             'Get your credentials from your <a href="%url%" target="_blank">Worldpay Dashboard</a>.',
@@ -245,14 +253,6 @@ class AccessWpGateway extends AbstractGateway
                 'encrypted' => true,
                 'description' => $credentialsDescription,
                 'default' => '',
-            ],
-            $this->id . '_sandboxAccountNameDropdown' => [
-                'title' => $this->translator->trans('Try Account Name', [], 'Modules.Globalpayments.Admin'),
-                'type' => 'select',
-                'class' => 'sandbox-toggle',
-                'default' => 'select_account',
-                'skipConfigSave' => true,
-                'options' => $accountNameOptions,
             ],
             // Live fields
             $this->id . '_username' => [
@@ -288,7 +288,7 @@ class AccessWpGateway extends AbstractGateway
      *
      * @return array<string,string>
      */
-    public function getSanitizedAdminSettings()
+    public function getSanitizedAdminSettings(): array
     {
         $values = [];
 
@@ -333,7 +333,7 @@ class AccessWpGateway extends AbstractGateway
      *
      * @return array<string,string> Error messages, keyed by the configuration key of the invalid field
      */
-    public function validateAdminSettings()
+    public function validateAdminSettings(): array
     {
         $values = $this->getSanitizedAdminSettings();
         $errors = [];
@@ -353,7 +353,7 @@ class AccessWpGateway extends AbstractGateway
             );
         }
 
-        if (\Tools::strlen($values[$this->id . '_merchantDescription'] ?? '') > self::DESCRIPTION_MAX_LENGTH) {
+        if (Tools::strlen($values[$this->id.'_merchantDescription'] ?? '') > self::DESCRIPTION_MAX_LENGTH) {
             $errors[$this->id . '_merchantDescription'] = $this->translator->trans(
                 'Description cannot exceed %max% characters.',
                 ['%max%' => self::DESCRIPTION_MAX_LENGTH],
@@ -391,7 +391,7 @@ class AccessWpGateway extends AbstractGateway
      *
      * @return string
      */
-    protected function getRequiredMessage($suffix)
+    protected function getRequiredMessage($suffix): string
     {
         return $this->translator->trans(
             '%field% is required.',
@@ -403,14 +403,14 @@ class AccessWpGateway extends AbstractGateway
     /**
      * {@inheritdoc}
      */
-    public function getPaymentOptions($module, $params, $isCheckout)
+    public function getPaymentOptions($module, $params, $isCheckout): array
     {
         if (!$this->enabled) {
             return [];
         }
 
         $message = $this->translator->trans(
-            'Preview only: Worldpay Access payments are not available.',
+            'You will be redirected to Worldpay. Your order remains pending until the store verifies your payment.',
             [],
             'Modules.Globalpayments.Shop'
         );
@@ -419,17 +419,22 @@ class AccessWpGateway extends AbstractGateway
             ->setModuleName($this->id)
             ->setCallToActionText($this->title)
             ->setAdditionalInformation(htmlspecialchars($message, ENT_QUOTES, 'UTF-8'))
+            ->setInputs([[
+                'name' => 'access_wp_token',
+                'type' => 'hidden',
+                'value' => Tools::getToken(false, $module->getContext()),
+            ]])
             ->setAction($module->getContext()->link->getModuleLink($module->name, 'accesswppreview', [], true));
 
         return [$option];
     }
 
     /**
-     * Payment processing is not implemented yet, so no checkout scripts are needed.
+     * The hosted checkout does not require checkout scripts.
      *
      * {@inheritdoc}
      */
-    public function enqueuePaymentScripts($module)
+    public function enqueuePaymentScripts($module): void
     {
     }
 
@@ -438,7 +443,7 @@ class AccessWpGateway extends AbstractGateway
      *
      * @return array
      */
-    protected function getCommonFormFields()
+    protected function getCommonFormFields(): array
     {
         return [
             $this->id . '_merchantEntity' => [
@@ -489,27 +494,15 @@ class AccessWpGateway extends AbstractGateway
                 ),
                 'default' => $this->translator->trans('Worldpay Access', [], 'Modules.Globalpayments.Admin'),
             ],
-            $this->id . '_paymentAction' => [
-                'title' => $this->translator->trans('Payment Action', [], 'Modules.Globalpayments.Admin'),
-                'type' => 'select',
-                'description' => $this->translator->trans(
-                    'Choose whether you wish to capture funds immediately or authorize payment only for a delayed capture.',
+            $this->id . '_settlementInformation' => [
+                'title' => $this->translator->trans('Payment Processing', [], 'Modules.Globalpayments.Admin'),
+                'type' => 'static',
+                'default' => $this->translator->trans(
+                    'Worldpay account default settlement applies. Payments must be verified and orders reconciled manually.',
                     [],
                     'Modules.Globalpayments.Admin'
                 ),
-                'default' => TransactionType::SALE,
-                'options' => [
-                    TransactionType::SALE => $this->translator->trans(
-                        'Authorize and Capture',
-                        [],
-                        'Modules.Globalpayments.Admin'
-                    ),
-                    TransactionType::AUTHORIZE => $this->translator->trans(
-                        'Authorize Only',
-                        [],
-                        'Modules.Globalpayments.Admin'
-                    ),
-                ],
+                'skipConfigSave' => true,
             ],
             $this->id . '_sortOrder' => [
                 'title' => $this->translator->trans('Sort Order', [], 'Modules.Globalpayments.Admin'),
@@ -524,7 +517,7 @@ class AccessWpGateway extends AbstractGateway
      *
      * @return array
      */
-    protected function getOptionsFormFields()
+    protected function getOptionsFormFields(): array
     {
         return [
             $this->id . '_integrationType' => [
@@ -537,15 +530,10 @@ class AccessWpGateway extends AbstractGateway
                 ),
                 'skipConfigSave' => true,
             ],
-            $this->id . '_allowCardSaving' => [
-                'title' => $this->translator->trans('Allow Card Saving', [], 'Modules.Globalpayments.Admin'),
+            $this->id . '_enableThreeDSecure' => [
+                'title' => $this->translator->trans('Enable 3D Secure', [], 'Modules.Globalpayments.Admin'),
                 'type' => 'switch',
-                'description' => $this->translator->trans(
-                    'Note: to use the card saving feature, you must have multi-use token support enabled on your account. Please contact <a href="mailto:%s%?Subject=PrestaShop%%20Allow%%20Card%%20Saving">support</a> with any questions regarding this option.',
-                    ['%s%' => $this->getFirstLineSupportEmail()],
-                    'Modules.Globalpayments.Admin'
-                ),
-                'default' => 0,
+                'default' => 1,
             ],
             $this->id . '_debug' => [
                 'title' => $this->translator->trans('Enable Logging', [], 'Modules.Globalpayments.Admin'),
@@ -568,7 +556,7 @@ class AccessWpGateway extends AbstractGateway
      *
      * @return array
      */
-    protected function getSectionField($name, $title)
+    protected function getSectionField($name, $title): array
     {
         return [
             $this->id . '_' . $name => [
