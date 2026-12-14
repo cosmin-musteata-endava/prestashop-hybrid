@@ -49,8 +49,8 @@ class GlobalPaymentsAccessWpPreviewModuleFrontController extends ModuleFrontCont
 
             // Return values correlate the browser with the attempt; they do not prove payment.
             $pendingUrl = $this->returnUrl(['cart' => $cartId, 'token' => $token]);
-            $successUrl = $this->returnUrl(['cart' => $cartId, 'outcome' => 'success', 'guid' => $successGuid]);
-            $failureUrl = $this->returnUrl(['cart' => $cartId, 'outcome' => 'failure', 'guid' => $failureGuid]);
+            $successUrl = $this->returnUrl(['cart' => $cartId, 'guid' => $successGuid]);
+            $failureUrl = $this->returnUrl(['cart' => $cartId, 'guid' => $failureGuid]);
             $hpp = $this->createHpp();
             $builder = $hpp->prepare($sessionData, $gateway, $reference, $successUrl, $failureUrl, $pendingUrl);
             $waiting = $this->getWaitingState();

@@ -25,7 +25,7 @@ class GlobalPaymentsAccessWpReturnModuleFrontController extends ModuleFrontContr
         try {
             $attempt = (new AccessWp())->find((int) $this->context->shop->id, $cartId);
             $validToken = $this->matchesReturnToken($attempt, $token, $outcome, $guid);
-            $validGuid = $this->matchesReturnGuid($attempt, $outcome, $guid);
+            $validGuid = $this->matchesReturnGuid($attempt, $guid);
 
             if ((!$validToken && !$validGuid) || (int) $attempt['id_order'] <= 0) {
                 throw new RuntimeException('Invalid return.');
@@ -73,21 +73,28 @@ class GlobalPaymentsAccessWpReturnModuleFrontController extends ModuleFrontContr
     }
 
     /**
-     * Validate a success or failure GUID against its corresponding attempt field.
+     * Validate a GUID against the attempt's success and failure return values.
      *
      * @param array|null $attempt Stored checkout attempt, if found.
-     * @param mixed $outcome Browser return outcome.
      * @param mixed $guid Browser return GUID.
      *
-     * @return bool Whether the GUID matches the selected outcome.
+     * @return bool Whether the GUID matches a stored return value.
      */
-    private function matchesReturnGuid(?array $attempt, $outcome, $guid): bool
+    private function matchesReturnGuid(?array $attempt, $guid): bool
     {
-        $field = $outcome === 'success' ? 'success_guid' : ($outcome === 'failure' ? 'failure_guid' : null);
+        if ($attempt === null || !is_string($guid)
+            || !preg_match('/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/D', $guid)
+        ) {
+            return false;
+        }
 
-        return $field !== null && is_string($guid)
-            && (bool) preg_match('/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/D', $guid)
-            && $attempt !== null && is_string($attempt[$field] ?? null) && hash_equals($attempt[$field], $guid);
+        foreach (['success_guid', 'failure_guid'] as $field) {
+            if (is_string($attempt[$field] ?? null) && hash_equals($attempt[$field], $guid)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
