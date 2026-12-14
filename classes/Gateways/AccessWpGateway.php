@@ -354,7 +354,7 @@ class AccessWpGateway extends AbstractGateway
             );
         }
 
-        if (Tools::strlen($values[$this->id.'_merchantDescription'] ?? '') > self::DESCRIPTION_MAX_LENGTH) {
+        if (\Tools::strlen($values[$this->id . '_merchantDescription'] ?? '') > self::DESCRIPTION_MAX_LENGTH) {
             $errors[$this->id . '_merchantDescription'] = $this->translator->trans(
                 'Description cannot exceed %max% characters.',
                 ['%max%' => self::DESCRIPTION_MAX_LENGTH],
