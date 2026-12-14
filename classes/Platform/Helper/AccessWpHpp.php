@@ -135,12 +135,14 @@ class AccessWpHpp
      */
     private function addOptionalFields(AccessHppCreateTransactionBuilder $builder, array $data): void
     {
-        if (!empty($data['merchantDescription'])) {
-            $builder->withDescription($data['merchantDescription']);
+        $description = $data['merchantDescription'] ?? null;
+        if (!empty($description)) {
+            $builder->withDescription($description);
         }
 
-        if (!empty($data['billingAddress']['phone'])) {
-            $phone = preg_replace('/[^0-9]/', '', $data['billingAddress']['phone']);
+        $phone = $data['billingAddress']['phone'] ?? null;
+        if (!empty($phone)) {
+            $phone = preg_replace('/[^0-9]/', '', $phone);
             if (!is_string($phone) || !preg_match('/^[0-9]{4,20}$/D', $phone)) {
                 throw new InvalidArgumentException('Invalid billing phone number.');
             }
@@ -253,9 +255,11 @@ class AccessWpHpp
     {
         $address = new Address();
         foreach (['streetAddress1', 'streetAddress2', 'city', 'postalCode', 'countryCode'] as $field) {
-            $address->$field = isset($source[$field]) && $source[$field] !== '' ? $source[$field] : null;
+            $value = $source[$field] ?? null;
+            $address->$field = $value !== '' ? $value : null;
         }
-        $address->state = !empty($source['state']) ? $source['state'] : null;
+        $state = $source['state'] ?? null;
+        $address->state = !empty($state) ? $state : null;
         return $address;
     }
 }
