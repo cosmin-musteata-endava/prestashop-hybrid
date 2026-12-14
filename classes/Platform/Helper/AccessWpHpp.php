@@ -11,6 +11,7 @@ use GlobalPayments\Api\Entities\WpAccess\ResultUrls;
 use GlobalPayments\Api\ServiceConfigs\Gateways\WpAccessConfig;
 use GlobalPayments\Api\ServicesContainer;
 use GlobalPayments\PaymentGatewayProvider\Gateways\AccessWpGateway;
+use GlobalPayments\PaymentGatewayProvider\Requests\TransactionType;
 use InvalidArgumentException;
 use NumberFormatter;
 use RuntimeException;
@@ -44,7 +45,7 @@ class AccessWpHpp
         $customer = $this->createCustomer($data['customer']);
         $urls = $this->createResultUrls($successUrl, $failureUrl, $pendingUrl);
 
-        // Let the SDK map checkout details and the merchant's 3DS setting to the HPP request.
+        // Let the SDK map checkout details and merchant options to the HPP request.
         $builder = (new AccessHppCreateTransactionBuilder())
             ->withMerchantEntity($data['merchantEntity'])
             ->withNarrativeLine1($data['merchantNarrative'])
@@ -56,7 +57,8 @@ class AccessWpHpp
             ->withBillingAddress($this->address($data['billingAddress']))
             ->withShippingAddress($this->address($data['shippingAddress']))
             ->withResultUrls($urls)
-            ->withThreeDS((bool) $data['enableThreeDSecure']);
+            ->withThreeDS((bool) $data['enableThreeDSecure'])
+            ->withAutoSettlement($data['paymentAction'] === TransactionType::SALE);
 
         $this->addOptionalFields($builder, $data);
         $builder->validateHppRequest();

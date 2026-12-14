@@ -8,6 +8,7 @@ use Context;
 use Currency;
 use GlobalPayments;
 use GlobalPayments\PaymentGatewayProvider\Gateways\AccessWpGateway;
+use GlobalPayments\PaymentGatewayProvider\Requests\TransactionType;
 use InvalidArgumentException;
 use Order;
 use PrestaShopDatabaseException;
@@ -70,6 +71,7 @@ class AccessWpCheckoutData
             throw new InvalidArgumentException('Gateway configuration is incomplete.');
         }
 
+        $paymentAction = $this->getPaymentAction($gateway);
         $addresses = new AddressHelper();
 
         return [
@@ -88,7 +90,25 @@ class AccessWpCheckoutData
             'merchantDescription' => $gateway->merchantDescription,
             'isProduction' => $gateway->isProduction,
             'enableThreeDSecure' => $gateway->enableThreeDSecure,
+            'paymentAction' => $paymentAction,
         ];
+    }
+
+    /**
+     * Validate the merchant's payment action before an order is created.
+     *
+     * @param AccessWpGateway $gateway Gateway configuration.
+     *
+     * @return string Validated payment action.
+     * @throws InvalidArgumentException If the saved action is not supported.
+     */
+    private function getPaymentAction(AccessWpGateway $gateway): string
+    {
+        if (!in_array($gateway->paymentAction, [TransactionType::SALE, TransactionType::AUTHORIZE], true)) {
+            throw new InvalidArgumentException('Invalid payment action configuration.');
+        }
+
+        return $gateway->paymentAction;
     }
 
     /**
