@@ -10,10 +10,10 @@ use GlobalPayments\Api\Entities\Exceptions\ApiException;
 use GlobalPayments\Api\Entities\WpAccess\ResultUrls;
 use GlobalPayments\Api\ServiceConfigs\Gateways\WpAccessConfig;
 use GlobalPayments\Api\ServicesContainer;
+use GlobalPayments\Api\Utils\StringUtils;
 use GlobalPayments\PaymentGatewayProvider\Gateways\AccessWpGateway;
 use GlobalPayments\PaymentGatewayProvider\Requests\TransactionType;
 use InvalidArgumentException;
-use NumberFormatter;
 use RuntimeException;
 
 if (!defined('_PS_VERSION_')) {
@@ -168,7 +168,8 @@ class AccessWpHpp
      * @param string $currency Three-letter currency code.
      *
      * @return int Positive amount in minor units.
-     * @throws InvalidArgumentException If the amount or currency is invalid or unsupported.
+     * @throws InvalidArgumentException If the amount or currency is invalid.
+     * @throws ArgumentException If the SDK cannot convert the amount.
      */
     public function minorUnits($amount, string $currency): int
     {
@@ -178,15 +179,7 @@ class AccessWpHpp
         ) {
             throw new InvalidArgumentException('Invalid amount or currency.');
         }
-        $formatter = new NumberFormatter('en', NumberFormatter::CURRENCY);
-        if (!$formatter->setTextAttribute(NumberFormatter::CURRENCY_CODE, $currency)) {
-            throw new InvalidArgumentException('Invalid currency.');
-        }
-        $digits = $formatter->getAttribute(NumberFormatter::FRACTION_DIGITS);
-        if (!is_int($digits) || $digits < 0 || $digits > 4) {
-            throw new InvalidArgumentException('Unsupported currency precision.');
-        }
-        $integer = ltrim(str_replace('.', '', number_format((float) $amount, $digits, '.', '')), '0');
+        $integer = ltrim(StringUtils::toNumeric($amount, $currency), '0');
         $max = (string) PHP_INT_MAX;
         if (!$this->fitsPositiveInteger($integer, $max)) {
             throw new InvalidArgumentException('Invalid amount.');
