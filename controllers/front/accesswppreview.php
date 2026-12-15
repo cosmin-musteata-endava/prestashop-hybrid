@@ -1,7 +1,5 @@
 <?php
 
-use GlobalPayments\Api\Builders\AccessHppCreateTransactionBuilder;
-use GlobalPayments\Api\Entities\Exceptions\ApiException;
 use GlobalPayments\Api\Entities\Exceptions\ArgumentException;
 use GlobalPayments\Api\Entities\Exceptions\BuilderException;
 use GlobalPayments\Api\Entities\WpAccess\AccessHPPResponse;
@@ -45,8 +43,8 @@ class GlobalPaymentsAccessWpPreviewModuleFrontController extends ModuleFrontCont
             $sessionData = (new AccessWpCheckoutData())->collect($this->module, $gateway, $this->context);
             $reference = $this->createReferencePrefix();
             $token = bin2hex(random_bytes(32));
-            $successGuid = $this->createGuid();
-            $failureGuid = $this->createGuid();
+            $successGuid = strtolower(GenerationUtils::getGuid());
+            $failureGuid = strtolower(GenerationUtils::getGuid());
 
             // Return values correlate the browser with the attempt; they do not prove payment.
             $pendingUrl = $this->returnUrl(['cart' => $cartId, 'token' => $token]);
@@ -66,7 +64,15 @@ class GlobalPaymentsAccessWpPreviewModuleFrontController extends ModuleFrontCont
             $builder->withTransactionReference($reference)->withCorrelationId($reference);
             $attempts->setOrder($shopId, $cartId, $orderId, $reference);
 
-            $this->redirectToHostedPayment($hpp, $builder, $attempts, $shopId, $cartId);
+            // Submit the prepared request and verify its response.
+            $response = $builder->execute(AccessWpHpp::CONFIG);
+            if (!$response instanceof AccessHPPResponse) {
+                throw new RuntimeException('Invalid hosted payment response.');
+            }
+
+            $redirectUrl = $hpp->redirectUrl($response->redirectUrl);
+            $attempts->complete($shopId, $cartId, $response->selfLink);
+            Tools::redirect($redirectUrl);
             return;
         } catch (InvalidArgumentException | ArgumentException | BuilderException $e) {
             $message = $this->validationFailureMessage($claimed, $e);
@@ -220,37 +226,6 @@ class GlobalPaymentsAccessWpPreviewModuleFrontController extends ModuleFrontCont
     }
 
     /**
-     * Submit the session, persist its association and redirect to the hosted page.
-     *
-     * @param AccessWpHpp $hpp SDK adapter.
-     * @param AccessHppCreateTransactionBuilder $builder Prepared request.
-     * @param AccessWp $attempts Attempt ledger.
-     * @param int $shopId Current shop ID.
-     * @param int $cartId Current cart ID.
-     *
-     * @return void
-     * @throws RuntimeException If the response, destination or ledger update is invalid.
-     * @throws ApiException|PrestaShopException If the SDK request fails.
-     */
-    private function redirectToHostedPayment(
-        AccessWpHpp $hpp,
-        AccessHppCreateTransactionBuilder $builder,
-        AccessWp $attempts,
-        int $shopId,
-        int $cartId
-    ): void {
-        $response = $builder->execute(AccessWpHpp::CONFIG);
-        if (!$response instanceof AccessHPPResponse) {
-            throw new RuntimeException('Invalid hosted payment response.');
-        }
-
-        // Store the session association before sending the shopper offsite.
-        $redirectUrl = $hpp->redirectUrl($response->redirectUrl);
-        $attempts->complete($shopId, $cartId, $response->selfLink);
-        Tools::redirect($redirectUrl);
-    }
-
-    /**
      * Select a safe checkout message for a validation failure.
      *
      * @param bool $claimed Whether an attempt exists or its claim is uncertain.
@@ -305,17 +280,6 @@ class GlobalPaymentsAccessWpPreviewModuleFrontController extends ModuleFrontCont
     private function createReferencePrefix(int $length = 12): string
     {
         return substr(bin2hex(random_bytes($length)), 0, $length);
-    }
-
-    /**
-     * Generate a random UUIDv4 for return-path correlation.
-     *
-     * @return string UUIDv4 value.
-     * @throws Exception If a secure random source is unavailable.
-     */
-    private function createGuid(): string
-    {
-        return strtolower(GenerationUtils::getGuid());
     }
 
     /**
