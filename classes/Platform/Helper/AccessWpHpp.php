@@ -5,8 +5,8 @@ namespace GlobalPayments\PaymentGatewayProvider\Platform\Helper;
 use GlobalPayments\Api\Builders\AccessHppCreateTransactionBuilder;
 use GlobalPayments\Api\Entities\Address;
 use GlobalPayments\Api\Entities\Customer;
-use GlobalPayments\Api\Entities\Exceptions\ApiException;
 use GlobalPayments\Api\Entities\Exceptions\ArgumentException;
+use GlobalPayments\Api\Entities\Exceptions\ApiException;
 use GlobalPayments\Api\Entities\WpAccess\ResultUrls;
 use GlobalPayments\Api\ServiceConfigs\Gateways\WpAccessConfig;
 use GlobalPayments\Api\ServicesContainer;
@@ -22,7 +22,7 @@ if (!defined('_PS_VERSION_')) {
 
 class AccessWpHpp
 {
-    private const CONFIG = 'prestashop-access-wp-hpp';
+    public const CONFIG = 'prestashop-access-wp-hpp';
 
     /**
      * Configure and validate an HPP request without submitting it.
@@ -41,24 +41,30 @@ class AccessWpHpp
      */
     public function prepare(array $data, AccessWpGateway $gateway, string $reference, string $successUrl, string $failureUrl, string $pendingUrl): AccessHppCreateTransactionBuilder
     {
+        $paymentAction = $data['paymentAction'] ?? '';
+        if (!in_array($paymentAction, [TransactionType::SALE, TransactionType::AUTHORIZE], true)) {
+            throw new InvalidArgumentException('Invalid payment action configuration.');
+        }
+
         $this->configureService($gateway);
-        $customer = $this->createCustomer($data['customer']);
+        $customer = $this->createCustomer($data['customer'] ?? []);
         $urls = $this->createResultUrls($successUrl, $failureUrl, $pendingUrl);
+        $currency = $data['currency'] ?? '';
 
         // Let the SDK map checkout details and merchant options to the HPP request.
         $builder = (new AccessHppCreateTransactionBuilder())
-            ->withMerchantEntity($data['merchantEntity'])
-            ->withNarrativeLine1($data['merchantNarrative'])
+            ->withMerchantEntity($data['merchantEntity'] ?? '')
+            ->withNarrativeLine1($data['merchantNarrative'] ?? '')
             ->withTransactionReference($reference)
             ->withCorrelationId($reference)
-            ->withAmount($this->minorUnits($data['amount'], $data['currency']))
-            ->withCurrency($data['currency'])
+            ->withAmount($this->minorUnits($data['amount'] ?? null, $currency))
+            ->withCurrency($currency)
             ->withCustomer($customer)
             ->withBillingAddress($this->address($data['billingAddress']))
             ->withShippingAddress($this->address($data['shippingAddress']))
             ->withResultUrls($urls)
-            ->withThreeDS((bool) $data['enableThreeDSecure'])
-            ->withAutoSettlement($data['paymentAction'] === TransactionType::SALE);
+            ->withThreeDS((bool) ($data['enableThreeDSecure'] ?? true))
+            ->withAutoSettlement($paymentAction === TransactionType::SALE);
 
         $this->addOptionalFields($builder, $data);
         $builder->validateHppRequest();
@@ -77,9 +83,9 @@ class AccessWpHpp
     {
         $settings = $gateway->getBackendGatewayOptions();
         $config = new WpAccessConfig();
-        $config->username = $settings['username'];
-        $config->password = $settings['password'];
-        $config->environment = $settings['environment'];
+        $config->username = $settings['username'] ?? '';
+        $config->password = $settings['password'] ?? '';
+        $config->environment = $settings['environment'] ?? '';
         $config->timeout = 30;
         ServicesContainer::configureService($config, self::CONFIG);
     }
@@ -94,9 +100,9 @@ class AccessWpHpp
     private function createCustomer(array $data): Customer
     {
         $customer = new Customer();
-        $customer->firstName = $data['firstName'];
-        $customer->lastName = $data['lastName'];
-        $customer->email = $data['email'];
+        $customer->firstName = ($data['firstName'] ?? '') !== '' ? $data['firstName'] : null;
+        $customer->lastName = ($data['lastName'] ?? '') !== '' ? $data['lastName'] : null;
+        $customer->email = ($data['email'] ?? '') !== '' ? $data['email'] : null;
 
         return $customer;
     }
@@ -135,12 +141,12 @@ class AccessWpHpp
      */
     private function addOptionalFields(AccessHppCreateTransactionBuilder $builder, array $data): void
     {
-        $description = $data['merchantDescription'] ?? null;
+        $description = $data['merchantDescription'] ?? '';
         if (!empty($description)) {
             $builder->withDescription($description);
         }
 
-        $phone = $data['billingAddress']['phone'] ?? null;
+        $phone = $data['billingAddress']['phone'] ?? '';
         if (!empty($phone)) {
             $phone = preg_replace('/[^0-9]/', '', $phone);
             if (!is_string($phone) || !preg_match('/^[0-9]{4,20}$/D', $phone)) {
@@ -148,19 +154,6 @@ class AccessWpHpp
             }
             $builder->withCustomerPhoneNumber($phone);
         }
-    }
-
-    /**
-     * Submit a prepared HPP request through the configured SDK service.
-     *
-     * @param AccessHppCreateTransactionBuilder $builder Request to submit.
-     *
-     * @return mixed SDK response, validated by the caller.
-     * @throws ApiException If the SDK cannot execute the request.
-     */
-    public function execute(AccessHppCreateTransactionBuilder $builder)
-    {
-        return $builder->execute(self::CONFIG);
     }
 
     /**
@@ -255,10 +248,10 @@ class AccessWpHpp
     {
         $address = new Address();
         foreach (['streetAddress1', 'streetAddress2', 'city', 'postalCode', 'countryCode'] as $field) {
-            $value = $source[$field] ?? null;
+            $value = $source[$field] ?? '';
             $address->$field = $value !== '' ? $value : null;
         }
-        $state = $source['state'] ?? null;
+        $state = $source['state'] ?? '';
         $address->state = !empty($state) ? $state : null;
         return $address;
     }

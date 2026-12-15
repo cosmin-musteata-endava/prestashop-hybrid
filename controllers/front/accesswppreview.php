@@ -52,7 +52,7 @@ class GlobalPaymentsAccessWpPreviewModuleFrontController extends ModuleFrontCont
             $pendingUrl = $this->returnUrl(['cart' => $cartId, 'token' => $token]);
             $successUrl = $this->returnUrl(['cart' => $cartId, 'guid' => $successGuid]);
             $failureUrl = $this->returnUrl(['cart' => $cartId, 'guid' => $failureGuid]);
-            $hpp = $this->createHpp();
+            $hpp = new AccessWpHpp();
             $builder = $hpp->prepare($sessionData, $gateway, $reference, $successUrl, $failureUrl, $pendingUrl);
             $waiting = $this->getWaitingState();
 
@@ -239,7 +239,7 @@ class GlobalPaymentsAccessWpPreviewModuleFrontController extends ModuleFrontCont
         int $shopId,
         int $cartId
     ): void {
-        $response = $hpp->execute($builder);
+        $response = $builder->execute(AccessWpHpp::CONFIG);
         if (!$response instanceof AccessHPPResponse) {
             throw new RuntimeException('Invalid hosted payment response.');
         }
@@ -291,16 +291,6 @@ class GlobalPaymentsAccessWpPreviewModuleFrontController extends ModuleFrontCont
             [],
             'Modules.Globalpayments.Shop'
         );
-    }
-
-    /**
-     * Create the HPP adapter used to prepare and submit the session.
-     *
-     * @return AccessWpHpp SDK adapter.
-     */
-    protected function createHpp(): AccessWpHpp
-    {
-        return new AccessWpHpp();
     }
 
     /**
