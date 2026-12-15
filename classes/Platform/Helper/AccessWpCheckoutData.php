@@ -42,22 +42,18 @@ class AccessWpCheckoutData
             throw new InvalidArgumentException('Invalid checkout context.');
         }
 
-        if (empty($cart->id_address_invoice)) {
-            throw new InvalidArgumentException('Missing billing address.', self::MISSING_BILLING_ADDRESS);
-        }
-
         $checkout = new CheckoutHelper($module, $cart);
         if (!$this->isValidCheckout($checkout, $context)) {
             throw new InvalidArgumentException('Invalid checkout context.');
         }
 
-        $billing = new Address((int) $cart->id_address_invoice);
-        if (!$this->isCustomerAddress($billing, $cart)) {
+        $billing = !empty($cart->id_address_invoice) ? new Address((int) $cart->id_address_invoice) : null;
+        if ($billing !== null && !$this->isCustomerAddress($billing, $cart)) {
             throw new InvalidArgumentException('Missing billing address.', self::MISSING_BILLING_ADDRESS);
         }
 
-        $shipping = new Address((int) $cart->id_address_delivery);
-        if (!$this->isCustomerAddress($shipping, $cart)) {
+        $shipping = !empty($cart->id_address_delivery) ? new Address((int) $cart->id_address_delivery) : null;
+        if ($shipping !== null && !$this->isCustomerAddress($shipping, $cart)) {
             throw new InvalidArgumentException('Invalid delivery address.');
         }
 
@@ -79,12 +75,12 @@ class AccessWpCheckoutData
             'amount' => $amount,
             'currency' => $currency->iso_code,
             'customer' => [
-                'firstName' => $billing->firstname,
-                'lastName' => $billing->lastname,
+                'firstName' => $billing->firstname ?? $context->customer->firstname ?? '',
+                'lastName' => $billing->lastname ?? $context->customer->lastname ?? '',
                 'email' => $context->customer->email,
             ],
-            'billingAddress' => $addresses->getBillingAddress(),
-            'shippingAddress' => $cart->isVirtualCart() ? null : $addresses->getShippingAddress(),
+            'billingAddress' => $billing !== null ? $addresses->getBillingAddress() : null,
+            'shippingAddress' => !$cart->isVirtualCart() && $shipping !== null ? $addresses->getShippingAddress() : null,
             'merchantEntity' => $gateway->merchantEntity,
             'merchantNarrative' => $gateway->merchantNarrative,
             'merchantDescription' => $gateway->merchantDescription,
@@ -123,7 +119,7 @@ class AccessWpCheckoutData
     {
         $cart = $context->cart;
 
-        return $checkout->validateCart() && $checkout->validateCustomer()
+        return !empty($cart->id_customer) && $checkout->validateCustomer()
             && Validate::isLoadedObject($context->customer)
             && (int) $context->customer->id === (int) $cart->id_customer
             && (int) $context->shop->id === (int) $cart->id_shop

@@ -60,11 +60,13 @@ class AccessWpHpp
             ->withAmount($this->minorUnits($data['amount'] ?? null, $currency))
             ->withCurrency($currency)
             ->withCustomer($customer)
-            ->withBillingAddress($this->address($data['billingAddress'] ?? []))
             ->withResultUrls($urls)
             ->withThreeDS((bool) ($data['enableThreeDSecure'] ?? true))
             ->withAutoSettlement($paymentAction === TransactionType::SALE);
 
+        if (($data['billingAddress'] ?? null) !== null) {
+            $builder->withBillingAddress($this->address($data['billingAddress']));
+        }
         if (($data['shippingAddress'] ?? null) !== null) {
             $builder->withShippingAddress($this->address($data['shippingAddress']));
         }
