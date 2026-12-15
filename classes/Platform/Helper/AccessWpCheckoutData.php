@@ -84,7 +84,7 @@ class AccessWpCheckoutData
                 'email' => $context->customer->email,
             ],
             'billingAddress' => $addresses->getBillingAddress(),
-            'shippingAddress' => $addresses->getShippingAddress(),
+            'shippingAddress' => $cart->isVirtualCart() ? null : $addresses->getShippingAddress(),
             'merchantEntity' => $gateway->merchantEntity,
             'merchantNarrative' => $gateway->merchantNarrative,
             'merchantDescription' => $gateway->merchantDescription,
