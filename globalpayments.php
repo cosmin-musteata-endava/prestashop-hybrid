@@ -27,15 +27,14 @@ use GlobalPayments\PaymentGatewayProvider\PaymentMethods\DigitalWallets\{
     ClickToPay,
     GooglePay
 };
-use GlobalPayments\PaymentGatewayProvider\Platform\{
+use GlobalPayments\PaymentGatewayProvider\Platform\{AccessWp,
     ApmCallbackLog,
     OrderAdditionalInfo,
     OrderStateInstaller,
     Token,
     TransactionHistory,
     TransactionManagement,
-    Utils
-};
+    Utils};
 use GlobalPayments\PaymentGatewayProvider\Platform\Admin\ConfigForm;
 use GlobalPayments\PaymentGatewayProvider\Platform\Admin\Order\View\{
     DigitalWalletsAddress,
@@ -119,7 +118,7 @@ class GlobalPayments extends PaymentModule
         $this->tab = 'payments_gateways';
         $this->author = 'GlobalPayments';
         $this->controllers = ['customerCards'];
-        $this->version = '2.6.0';
+        $this->version = '2.6.1';
         $this->need_instance = 0;
         $this->bootstrap = true;
         $this->ps_versions_compliancy = ['min' => '8.0.0', 'max' => _PS_VERSION_];
@@ -202,6 +201,9 @@ class GlobalPayments extends PaymentModule
             return false;
         }
         if (!$this->apmCallbackLog->installTable()) {
+            return false;
+        }
+        if (!(new AccessWp())->installTable()) {
             return false;
         }
 
